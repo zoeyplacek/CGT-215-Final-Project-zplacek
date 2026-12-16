@@ -1,5 +1,6 @@
 #include <iostream>
 #include <SFML/Graphics.hpp>
+#include <SFML/Audio.hpp>
 #include <SFPhysics.h>
 
 using namespace std;
@@ -18,7 +19,7 @@ const float JUMP_FORCE = -0.35f;
 
 // barrel settings //
 const float BARREL_SPEED = 0.15f;
-const int BARREL_DELAY_MS = 5000;
+const int BARREL_DELAY_MS = 3500;
 
 // stamina system //
 const float MAX_STAMINA = 100.0f;
@@ -74,15 +75,18 @@ int main()
 {
     RenderWindow window( // creating window
         VideoMode(WINDOW_WIDTH, WINDOW_HEIGHT),
-        "Donkey Kong Revised Beta"); // beta title
+        "Donkey Kong Revised"); // alpha title
 
     World world(Vector2f(0, 0.0008f)); // gravity
 
     Player player; // player (mario)
 
     // game state variables//
+	bool gameStarted = false;
     bool gameOver = false;
     bool gameWon = false;
+    bool Restart = false;
+    bool walkingSoundPlaying = false;
 
     //font//
     Font fnt;
@@ -119,6 +123,29 @@ int main()
     pauline.setCenter(Vector2f(350, 107)); // setting pauline's position next to donkey kong
     pauline.setStatic(true);
     world.AddPhysicsBody(pauline);
+
+    // SOUND EFFECTS //
+
+    SoundBuffer jumpBuffer;
+    SoundBuffer walkBuffer;
+    SoundBuffer diedBuffer;
+
+    jumpBuffer.loadFromFile("Jumping.wav");
+    walkBuffer.loadFromFile("Walking.wav");
+    diedBuffer.loadFromFile("Died.wav");
+
+    Sound jumpSound;
+    Sound walkSound;
+    Sound diedSound;
+
+    jumpSound.setBuffer(jumpBuffer);
+    walkSound.setBuffer(walkBuffer);
+	walkSound.setLoop(true);
+    diedSound.setBuffer(diedBuffer);
+ 
+    jumpSound.setVolume(50);
+    walkSound.setVolume(30);
+    diedSound.setVolume(70);
 
     // PLATFORMS //
 
@@ -199,6 +226,7 @@ int main()
     // GAME TIMER //
 
     Clock clock; // game clock
+	Clock introClock; // title screen clock
     Time lastTime(clock.getElapsedTime()); // starting time variable
     Time currentTime(lastTime); // current time variable
 
@@ -229,10 +257,9 @@ int main()
 			if (result.object2 == pauline && !paulineScored) // if mario touches pauline and has not scored yet
             {
 				player.score += 1000; // award 1000 points to player
-
 				paulineScored = true; // pauline has been scored
-
 				gameWon = true; // game is won
+                Restart = true;
             }
         };
 
@@ -246,6 +273,104 @@ int main()
         if (deltaMS > 9) // if more than 9 milliseconds have passed since last update
         {
             lastTime = currentTime; // update last time to current time
+
+            window.clear(Color::Black); // clear window with black color
+
+			if (!gameStarted) // on start screen
+            {
+                float introTime =
+                    introClock.getElapsedTime().asSeconds();
+
+				Text titleText; // generate name of game 
+                titleText.setFont(fnt);
+                titleText.setCharacterSize(50);
+                titleText.setFillColor(Color::Red);
+                titleText.setString("DONKEY KONG REVISED");
+                titleText.setPosition(215, 60);
+
+				Text rulesTitle; // generate rules title
+                rulesTitle.setFont(fnt);
+                rulesTitle.setCharacterSize(30);
+                rulesTitle.setString("RULES");
+                rulesTitle.setPosition(435, 150);
+
+				Text rule1; // generate rule 1
+                rule1.setFont(fnt);
+                rule1.setCharacterSize(25);
+                rule1.setString("- Avoid barrels");
+                rule1.setPosition(400, 220);
+
+				Text rule2; // generate rule 2
+                rule2.setFont(fnt);
+                rule2.setCharacterSize(25);
+                rule2.setString("- Climb ladders to reach Pauline");
+                rule2.setPosition(305, 260);
+
+				Text rule3; // generate rule 3
+                rule3.setFont(fnt);
+                rule3.setCharacterSize(25);
+                rule3.setString("- Jump over barrels for bonus points");
+                rule3.setPosition(277, 300);
+
+				Text rule4; // generate rule 4
+                rule4.setFont(fnt);
+                rule4.setCharacterSize(25);
+                rule4.setString("- Watch your stamina");
+                rule4.setPosition(365, 340);
+
+				Text rule5; // generate rule 5
+                rule5.setFont(fnt);
+                rule5.setCharacterSize(25);
+                rule5.setString("- You have 3 lives");
+                rule5.setPosition(385, 380);
+
+				Text startText; // generate start game text
+                startText.setFont(fnt);
+                startText.setCharacterSize(30);
+                startText.setFillColor(Color::Yellow);
+                startText.setString("PRESS K TO START");
+                startText.setPosition(360, 600);
+
+                if (introTime > 0) // generate title text first
+                    window.draw(titleText);
+
+				if (introTime > 1) // then generate rules title after 1 second
+                    window.draw(rulesTitle);
+
+				if (introTime > 2) // then generate rule 1 after 2 seconds
+                    window.draw(rule1);
+
+				if (introTime > 3) // then generate rule 2 after 3 seconds
+                    window.draw(rule2);
+
+				if (introTime > 4) // then generate rule 3 after 4 seconds
+                    window.draw(rule3);
+
+				if (introTime > 5) // then generate rule 4 after 5 seconds
+                    window.draw(rule4);
+
+				if (introTime > 6) // then generate rule 5 after 6 seconds
+                    window.draw(rule5);
+
+				if (introTime > 7) // then generate start game text after 7 seconds
+                {
+					if (((int)(introTime * 2)) % 2 == 0) // blinking effect
+                    {
+                        window.draw(startText);
+                    }
+                }
+
+				if (Keyboard::isKeyPressed(Keyboard::K)) // if K key is pressed
+                {
+                    gameStarted = true; // start the game
+					barrelMS = 0; // and reset barrel spawn timer
+                }
+
+                window.display();
+
+                continue;
+            }
+
             onGround = false; // resets ground detection before physics updates
             world.UpdatePhysics(deltaMS); // and update the physics world
             onLadder = false; // reset onLadder to false
@@ -253,16 +378,17 @@ int main()
             float marioX = player.mario.getCenter().x; 
             float marioY = player.mario.getCenter().y;
 
-            if (marioY < 120) 
+            if (marioY < 107)
             {
-                Vector2f vel = player.mario.getVelocity();
-
-                vel.y = 0;
-
-                player.mario.setVelocity(vel);
+                player.mario.setCenter(
+                    Vector2f(
+                        player.mario.getCenter().x,
+                        107
+                    )
+                );
             }
 
-            // ground platform //
+            // ground platform detection//
             if (marioY >= 607)
             {
                 onGround = true;
@@ -297,35 +423,35 @@ int main()
             // ladder 1 //
             if (marioX > 160 &&
                 marioX < 240 &&
-                marioY > 520 &&
-                marioY < 610)
+                marioY > 510 &&
+                marioY < 630)
             {
                 onLadder = true;
             }
 
             // ladder 2 //
-            if (marioX > 660 &&
-                marioX < 740 &&
-                marioY > 395 &&
-                marioY < 480)
+            if (marioX > 650 &&
+                marioX < 750 &&
+                marioY > 385 &&
+                marioY < 500)
             {
                 onLadder = true;
             }
 
             // ladder 3 //
-            if (marioX > 210 &&
-                marioX < 290 &&
-                marioY > 270 &&
-                marioY < 360)
+            if (marioX > 200 &&
+                marioX < 260 &&
+                marioY > 260 &&
+                marioY < 380)
             {
                 onLadder = true;
             }
 
             // ladder 4 //
-            if (marioX > 610 &&
-                marioX < 690 &&
-                marioY > 110 &&
-                marioY < 235)
+            if (marioX > 600 &&
+                marioX < 660 &&
+                marioY > 100 &&
+                marioY < 250)
             {
                 onLadder = true;
             }
@@ -349,6 +475,40 @@ int main()
 
             player.mario.setVelocity(velocity);
 
+			if ((Keyboard::isKeyPressed(Keyboard::Left) || // walking sound effect if mario is moving left or right
+                Keyboard::isKeyPressed(Keyboard::Right)) &&
+                onGround)
+            {
+                if (!walkingSoundPlaying)
+                {
+                    walkSound.play();
+                    walkingSoundPlaying = true;
+                }
+            }
+            else
+            {
+                walkSound.stop();
+                walkingSoundPlaying = false;
+            }
+
+            // fell off screen
+
+			if (player.mario.getCenter().x < -50 || // if mario's position is to the left side of the screen
+				player.mario.getCenter().x > 1050) // if mario's position is to the right side of the screen
+            {
+				player.lives--; // player loses a life
+
+				player.mario.setCenter( // mario resets to starting position
+                    Vector2f(115, 613)
+                );
+
+				if (player.lives <= 0) // if player has no lives left
+                {
+					gameOver = true; // game is over
+					Restart = true; // and ask player if they want to restart
+                }
+            }
+
             // barrel spawning //
 
             barrelMS += deltaMS; // incrementing time since last barrel spawned
@@ -357,7 +517,7 @@ int main()
                 barrelMS = 0; // reset barrel spawn timer
                 PhysicsSprite& barrel = barrels.Create(); // creates a new barrel
                 barrel.setTexture(barrelTex); // sets barrel texture
-                barrel.setCenter(Vector2f(375, 128)); // spawns near donkey kong
+                barrel.setCenter(Vector2f(725, 128)); // spawns near donkey kong
                 barrel.setVelocity(Vector2f(BARREL_SPEED, 0)); 
 
                // barrel collision //
@@ -368,13 +528,15 @@ int main()
 					    if (result.object2 == player.mario) // if barrel collides with mario
                         {
 						    player.lives--; // decrementing player's lives
+                            diedSound.play();
 
                             player.mario.setCenter(
 								Vector2f(115, 613)); // reset mario's position to starting point
 
-                            if (player.lives <= 0)
+							if (player.lives <= 0) // if player has no lives left
                             {
-                                gameOver = true;
+								gameOver = true; // game is over
+								Restart = true; // and ask player if they want to restart
                             }
                         }
                     };
@@ -449,12 +611,13 @@ int main()
 
             // jumping //
 
-            bool spaceDown = Keyboard::isKeyPressed(Keyboard::Space);
+			bool spaceDown = Keyboard::isKeyPressed(Keyboard::Space); // check if space key is pressed
 
             if (spaceDown && !spaceWasDown &&
                 onGround &&
                 player.stamina >= JUMP_COST)
             {
+                jumpSound.play();
                 barrelJumpScored = false;
                 player.mario.setVelocity(
                     Vector2f(
@@ -527,8 +690,6 @@ int main()
             }
 
             // drawing // 
-
-            window.clear(Color::Black); // clear window with black color
             // draw platforms
             window.draw(platform1);
             window.draw(platform2);
@@ -589,6 +750,12 @@ int main()
                     300,
                     300);
                 window.draw(gameOverText);
+				Text restartText; // give player option to restart game
+				restartText.setFont(fnt);
+                restartText.setCharacterSize(30);
+                restartText.setString("Play Again? Y/N");
+                restartText.setPosition(375, 435);
+                window.draw(restartText);
             }
 
             // player wins //
@@ -604,6 +771,44 @@ int main()
                     320,
                     300);
                 window.draw(winText);
+				Text restartText; // give player option to restart game
+                restartText.setFont(fnt);
+                restartText.setCharacterSize(30);
+                restartText.setString("Play Again? Y/N");
+                restartText.setPosition(375, 435);
+                window.draw(restartText);
+            }
+
+            if (Restart)
+            {
+                if (Keyboard::isKeyPressed(Keyboard::Y))
+                {
+                    // reset game
+
+                    player.lives = 3; // player has 3 lives again
+					player.score = 0; // player score resets to 0
+					player.stamina = MAX_STAMINA; // player stamina resets to max
+
+                    gameOver = false;
+                    gameWon = false;
+                    Restart = false;
+                    
+					player.mario.setCenter( // mario resets to starting position
+                        Vector2f(115, 613)
+                    );
+
+					for (PhysicsShape& barrel : barrels) // remove all barrels from the game
+                    {
+                        PhysicsSprite& b = (PhysicsSprite&)barrel;
+
+                        b.setCenter(Vector2f(-500, -500));
+                    }
+                }
+
+				if (Keyboard::isKeyPressed(Keyboard::N)) // if player does not want to restart
+                {
+					window.close(); // close the game window
+                }
             }
 
             // show everything //
